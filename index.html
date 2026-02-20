@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>セクターローテーション Granger因果分析レポート（週次・月次）</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',Meiryo,sans-serif;background:#f0f2f5;color:#2d3436;line-height:1.6}
+a{color:#1565c0}
+
+/* ─── HERO ─── */
+.hero{background:linear-gradient(135deg,#1a237e 0%,#283593 50%,#1565c0 100%);
+  color:#fff;padding:48px 40px 40px;text-align:center}
+.hero h1{font-size:26px;font-weight:800;letter-spacing:.5px;margin-bottom:10px}
+.hero .subtitle{font-size:14px;opacity:.85;max-width:720px;margin:0 auto}
+.hero .meta{margin-top:16px;font-size:12px;opacity:.7}
+.chips{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:14px}
+.chip{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);
+  border-radius:20px;padding:4px 14px;font-size:12px}
+
+/* ─── LAYOUT ─── */
+.container{max-width:1100px;margin:0 auto;padding:32px 20px}
+.section{background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06);
+  margin-bottom:32px;overflow:hidden}
+.section-header{background:#f8f9fa;border-bottom:2px solid #e9ecef;padding:20px 28px 16px}
+.section-header h2{font-size:19px;color:#1a237e;font-weight:700;margin-bottom:6px}
+.section-header .desc{font-size:13px;color:#636e72;line-height:1.6}
+.section-body{padding:28px}
+
+/* ─── INTRO CARDS ─── */
+.intro-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:8px}
+.intro-card{border-radius:8px;padding:18px;border-left:4px solid}
+.intro-card .icon{font-size:22px;margin-bottom:8px}
+.intro-card h4{font-size:13px;font-weight:700;margin-bottom:6px}
+.intro-card p{font-size:12px;line-height:1.6;color:#636e72}
+.card-blue{background:#e3f2fd;border-color:#1565c0}
+.card-green{background:#e8f5e9;border-color:#2e7d32}
+.card-orange{background:#fff3e0;border-color:#e65100}
+
+/* ─── METHOD STEPS ─── */
+.method-flow{display:flex;align-items:flex-start;gap:0;margin:20px 0;flex-wrap:wrap}
+.method-step{flex:1;min-width:160px;text-align:center;padding:0 12px;position:relative}
+.method-step:not(:last-child)::after{content:"→";position:absolute;right:-10px;top:28px;
+  font-size:20px;color:#90a4ae}
+.step-circle{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;
+  justify-content:center;font-size:22px;margin:0 auto 10px;font-weight:700}
+.step-num{font-size:10px;font-weight:700;color:#607d8b;margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px}
+.step-title{font-size:13px;font-weight:700;color:#37474f;margin-bottom:4px}
+.step-desc{font-size:11px;color:#78909c;line-height:1.5}
+
+/* ─── NETWORK ─── */
+.net-wrap{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
+.net-svg-container{flex:0 0 auto}
+.net-legend{flex:1;min-width:220px}
+.net-legend h4{font-size:13px;font-weight:700;color:#455a64;margin-bottom:10px}
+.legend-item{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:12px;color:#455a64}
+.legend-line{height:3px;border-radius:2px;flex-shrink:0}
+.legend-circle{width:12px;height:12px;border-radius:50%;flex-shrink:0}
+.edge-info-box{background:#f8f9fa;border:1px solid #dee2e6;border-radius:6px;
+  padding:10px 14px;margin-top:16px;font-size:12px;color:#37474f;line-height:1.6;
+  min-height:60px}
+.edge-info-title{font-weight:700;color:#1a237e;margin-bottom:4px;font-size:12px}
+
+/* ─── CONTROLS ─── */
+.controls{display:flex;align-items:center;gap:16px;flex-wrap:wrap;
+  background:#f8f9fa;border:1px solid #e0e0e0;border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:12px}
+.controls label{color:#455a64;font-weight:600}
+input[type=range]{width:120px;accent-color:#1565c0}
+.ctrl-val{font-weight:700;color:#1565c0;min-width:20px}
+
+/* ─── HEATMAP ─── */
+.heatmap-wrap{overflow-x:auto;margin-top:4px}
+table.heatmap{border-collapse:collapse;font-size:11px;white-space:nowrap}
+table.heatmap th{padding:5px 7px;text-align:center;background:#37474f;color:#fff;font-weight:600;font-size:10px}
+table.heatmap th.row-label{text-align:left;background:#455a64;min-width:100px}
+table.heatmap th.col-label{min-width:72px;font-size:9px}
+table.heatmap td{padding:5px 7px;text-align:center;font-size:11px;font-weight:600;border:1px solid #eceff1}
+table.heatmap td.row-label{text-align:left;background:#f5f5f5;font-weight:700;font-size:10px;border:none;padding-left:8px}
+table.heatmap td.empty{background:#fafafa;color:#ccc;font-weight:400;font-size:10px}
+
+/* ─── PAIRS TABLE ─── */
+table.pairs{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+table.pairs th{background:#37474f;color:#fff;padding:9px 12px;text-align:left;font-size:12px}
+table.pairs th:not(:first-child){text-align:center}
+table.pairs td{padding:8px 12px;border-bottom:1px solid #f0f0f0}
+table.pairs td:not(:first-child):not(:nth-child(2)){text-align:center}
+table.pairs tr:hover td{background:#f8f9fa}
+.lag-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;color:#fff}
+.f-high{color:#c62828;font-weight:700}
+.f-med{color:#e65100;font-weight:700}
+
+/* ─── FINDINGS ─── */
+.findings-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:0}
+.finding-card{border-radius:8px;padding:18px;border-left:4px solid}
+.finding-card h4{font-size:13px;font-weight:700;margin-bottom:8px}
+.finding-card p,.finding-card li{font-size:13px;line-height:1.7;color:#444}
+.finding-card ul{padding-left:18px}
+.fc-blue{background:#e3f2fd;border-color:#1565c0}
+.fc-blue h4{color:#0d47a1}
+.fc-green{background:#e8f5e9;border-color:#2e7d32}
+.fc-green h4{color:#1b5e20}
+.fc-orange{background:#fff3e0;border-color:#e65100}
+.fc-orange h4{color:#bf360c}
+.fc-purple{background:#f3e5f5;border-color:#6a1b9a}
+.fc-purple h4{color:#4a148c}
+
+/* ─── SUMMARY BAR ─── */
+.summary-bar{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.stat-box{flex:1;min-width:110px;background:#f8f9fa;border-radius:8px;
+  padding:12px 16px;text-align:center;border-top:3px solid}
+.stat-box .val{font-size:24px;font-weight:800;line-height:1}
+.stat-box .lbl{font-size:11px;color:#78909c;margin-top:4px}
+.st-blue{border-color:#1565c0}.st-blue .val{color:#1565c0}
+.st-green{border-color:#2e7d32}.st-green .val{color:#2e7d32}
+.st-orange{border-color:#e65100}.st-orange .val{color:#e65100}
+.st-purple{border-color:#6a1b9a}.st-purple .val{color:#6a1b9a}
+
+.divider{border:none;border-top:2px dashed #e0e0e0;margin:28px 0}
+
+/* ─── TOOLTIP ─── */
+.tooltip{position:fixed;background:rgba(33,33,33,.92);color:#fff;padding:8px 12px;
+  border-radius:6px;font-size:12px;line-height:1.5;pointer-events:none;
+  opacity:0;transition:opacity .15s;z-index:999}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>セクターローテーション<br>Granger因果分析レポート</h1>
+  <p class="subtitle">株式市場における11セクター間の「先行・遅行」関係を統計的に検証。<br>
+    週次（最大4ヶ月）・月次（最大1年）のタイムスケールで、どのセクターが他セクターの動きを予測するか分析した。</p>
+  <div class="chips">
+    <span class="chip">📅 分析期間: 2005〜2026年</span>
+    <span class="chip">📊 対象: 米国株11セクター</span>
+    <span class="chip">🔬 手法: Granger因果検定</span>
+    <span class="chip">📈 指標: RSパーセンタイル（週次・月次）</span>
+  </div>
+  <div class="meta">データソース: 米国株市場データ　|　分析手法: Python / statsmodels</div>
+</div>
+
+<div class="container">
+
+<!-- ① 分析概要 -->
+<div class="section">
+  <div class="section-header">
+    <h2>① この分析について</h2>
+    <div class="desc">セクターローテーションとは何か、何を・どのように検証したか</div>
+  </div>
+  <div class="section-body">
+
+    <div class="intro-grid">
+      <div class="intro-card card-blue">
+        <div class="icon">🔄</div>
+        <h4>セクターローテーションとは</h4>
+        <p>景気サイクルに伴い、資金が特定のセクター（業種）から別のセクターへと移動する現象。例えば景気後退期はディフェンシブ株（Healthcare・Utilities）が先行して上昇し、その後他セクターが追随するといったパターンが知られている。</p>
+      </div>
+      <div class="intro-card card-green">
+        <div class="icon">📐</div>
+        <h4>RSパーセンタイルとは</h4>
+        <p>各セクター内の株の「相対的な強さ（Relative Strength）」を 0〜100 のパーセンタイルで表した指標。値が高いほどそのセクターの株が強く買われており、セクター全体の勢いを示す。</p>
+      </div>
+      <div class="intro-card card-orange">
+        <div class="icon">🧮</div>
+        <h4>Granger因果検定とは</h4>
+        <p>「AがBの将来の動きを統計的に予測できるか」を検定する手法（英：Granger Causality Test）。AのデータをB単体のデータに加えると予測精度が有意に上がる場合、「AはBにGranger因果を持つ」と言う。因果ではなく<em>先行関係</em>の検出。</p>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <h3 style="font-size:14px;color:#455a64;font-weight:700;margin-bottom:16px">▍ 分析フロー</h3>
+    <div class="method-flow">
+      <div class="method-step">
+        <div class="step-num">Step 1</div>
+        <div class="step-circle" style="background:#e3f2fd;color:#1565c0">📥</div>
+        <div class="step-title">データ収集</div>
+        <div class="step-desc">米国株全銘柄の日次価格データから、11セクターごとにRSパーセンタイルを算出（1962〜2026年）</div>
+      </div>
+      <div class="method-step">
+        <div class="step-num">Step 2</div>
+        <div class="step-circle" style="background:#e8f5e9;color:#2e7d32">📅</div>
+        <div class="step-title">リサンプリング</div>
+        <div class="step-desc">日次データを週次（金曜日の週平均）・月次（月末値）に集計して時系列を作成</div>
+      </div>
+      <div class="method-step">
+        <div class="step-num">Step 3</div>
+        <div class="step-circle" style="background:#fff3e0;color:#e65100">🔬</div>
+        <div class="step-title">Granger検定</div>
+        <div class="step-desc">全110通りのセクターペアに対し、ローリング学習窓（週次:5年・月次:10年）でGranger検定を実施</div>
+      </div>
+      <div class="method-step">
+        <div class="step-num">Step 4</div>
+        <div class="step-circle" style="background:#f3e5f5;color:#6a1b9a">📊</div>
+        <div class="step-title">安定性評価</div>
+        <div class="step-desc">何年間継続して有意（p&lt;0.05）だったかを集計。出現年数が多いペアほど「安定した先行関係」とみなす</div>
+      </div>
+      <div class="method-step">
+        <div class="step-num">Step 5</div>
+        <div class="step-circle" style="background:#fce4ec;color:#c62828">🕐</div>
+        <div class="step-title">ラグ特定</div>
+        <div class="step-desc">最も予測力が高かった「最適ラグ（先行期間）」を記録。週次なら「何週先行」、月次なら「何ヶ月先行」か</div>
+      </div>
+    </div>
+
+    <div style="background:#f8f9fa;border-radius:8px;padding:16px;margin-top:20px;font-size:13px;color:#455a64;line-height:1.7">
+      <strong>検定条件：</strong>
+      週次 — 学習期間5年（260週）・最大ラグ16週（約4ヶ月）・分析期間2010〜2026年（17回） ／
+      月次 — 学習期間10年（120ヶ月）・最大ラグ12ヶ月（1年）・分析期間2015〜2026年（12回） ／
+      有意水準 p&lt;0.05
+    </div>
+  </div>
+</div>
+
+<!-- ② 週次分析 -->
+<div class="section">
+  <div class="section-header">
+    <h2>② 週次 Granger因果ネットワーク（最大4ヶ月先行）</h2>
+    <div class="desc">週次にリサンプリングしたRSパーセンタイルで分析。矢印の向きが「先行セクター → 遅行セクター」を示す。ラグ単位は<strong>週</strong>。</div>
+  </div>
+  <div class="section-body">
+    <div class="summary-bar">
+      <div class="stat-box st-blue"><div class="val">41</div><div class="lbl">有意ペア（≥5年）</div></div>
+      <div class="stat-box st-green"><div class="val">11</div><div class="lbl">高安定（≥8年）</div></div>
+      <div class="stat-box st-orange"><div class="val">55%</div><div class="lbl">lag=1週の割合</div></div>
+      <div class="stat-box st-purple"><div class="val">16週</div><div class="lbl">最大検定ラグ</div></div>
+    </div>
+
+    <div class="controls" id="w-controls">
+      <label>最低出現年数：</label>
+      <input type="range" id="w-min-years" min="5" max="12" value="5" step="1">
+      <span class="ctrl-val" id="w-min-val">5</span>年以上
+      &nbsp;|&nbsp;
+      <label>ラグ表示：</label>
+      <input type="checkbox" id="w-show-lag" checked> 表示
+    </div>
+
+    <div class="net-wrap">
+      <div class="net-svg-container">
+        <svg id="w-network" width="560" height="520"></svg>
+      </div>
+      <div class="net-legend">
+        <h4>矢印の色（F統計量）</h4>
+        <div class="legend-item"><div class="legend-line" style="width:40px;background:#90a4ae"></div>F &lt; 5（弱）</div>
+        <div class="legend-item"><div class="legend-line" style="width:40px;background:#f39c12"></div>F 5〜8</div>
+        <div class="legend-item"><div class="legend-line" style="width:40px;background:#e74c3c"></div>F 8〜12</div>
+        <div class="legend-item"><div class="legend-line" style="width:40px;background:#8e44ad"></div>F 12〜18</div>
+        <div class="legend-item"><div class="legend-line" style="width:40px;background:#1a237e"></div>F ≥ 18（強）</div>
+        <hr class="divider" style="margin:12px 0">
+        <h4>矢印の太さ（出現年数）</h4>
+        <div class="legend-item"><div class="legend-line" style="width:40px;height:1px;background:#37474f"></div>5年</div>
+        <div class="legend-item"><div class="legend-line" style="width:40px;height:3px;background:#37474f"></div>8年</div>
+        <div class="legend-item"><div class="legend-line" style="width:40px;height:5px;background:#37474f"></div>12年</div>
+        <hr class="divider" style="margin:12px 0">
+        <h4>ホバー情報</h4>
+        <div class="edge-info-box" id="w-edge-info">
+          <div style="color:#90a4ae;font-size:11px">矢印にマウスを当てると詳細表示</div>
+        </div>
+      </div>
+    </div>
+
+    <hr class="divider">
+    <h3 style="font-size:14px;color:#455a64;font-weight:700;margin-bottom:12px">ラグ行列（先行セクター × 遅行セクター）— 数字の単位：週</h3>
+    <p style="font-size:12px;color:#78909c;margin-bottom:10px">出現3年以上の有意ペアを表示。色は先行期間の長さ（青=短い・赤=長い）。空欄は有意な先行関係なし。</p>
+    <div class="heatmap-wrap">
+      <table class="heatmap" id="w-heatmap"></table>
+    </div>
+
+    <hr class="divider">
+    <h3 style="font-size:14px;color:#455a64;font-weight:700;margin-bottom:12px">主要ペア一覧（週次、出現5年以上）</h3>
+    <table class="pairs">
+      <thead><tr>
+        <th>#</th><th>先行セクター（Cause）</th><th>遅行セクター（Effect）</th>
+        <th>出現年数</th><th>最頻ラグ</th><th>最大F値</th>
+      </tr></thead>
+      <tbody id="w-pairs-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ③ 月次分析 -->
+<div class="section">
+  <div class="section-header">
+    <h2>③ 月次 Granger因果ネットワーク（最大1年先行）</h2>
+    <div class="desc">月次にリサンプリングしたRSパーセンタイルで分析。週次より少ない観測数で、より長期的な景気サイクルの構造を捉える。ラグ単位は<strong>ヶ月</strong>。</div>
+  </div>
+  <div class="section-body">
+    <div class="summary-bar">
+      <div class="stat-box st-blue"><div class="val">37</div><div class="lbl">有意ペア（≥3年）</div></div>
+      <div class="stat-box st-green"><div class="val">6</div><div class="lbl">高安定（≥8年）</div></div>
+      <div class="stat-box st-orange"><div class="val">47%</div><div class="lbl">lag=1ヶ月の割合</div></div>
+      <div class="stat-box st-purple"><div class="val">12ヶ月</div><div class="lbl">最大検定ラグ</div></div>
+    </div>
+
+    <div class="controls">
+      <label>最低出現年数：</label>
+      <input type="range" id="m-min-years" min="3" max="12" value="3" step="1">
+      <span class="ctrl-val" id="m-min-val">3</span>年以上
+      &nbsp;|&nbsp;
+      <label>ラグ表示：</label>
+      <input type="checkbox" id="m-show-lag" checked> 表示
+    </div>
+
+    <div class="net-wrap">
+      <div class="net-svg-container">
+        <svg id="m-network" width="560" height="520"></svg>
+      </div>
+      <div class="net-legend">
+        <h4>矢印の色（F統計量）</h4>
+        <div class="legend-item"><div class="legend-line" style="width:40px;background:#90a4ae"></div>F &lt; 5（弱）</div>
+        <div class="legend-item"><div class="legend-line" style="width:40px;background:#f39c12"></div>F 5〜8</div>
+        <div class="legend-item"><div class="legend-line" style="width:40px;background:#e74c3c"></div>F 8〜12</div>
+        <div class="legend-item"><div class="legend-line" style="width:40px;background:#8e44ad"></div>F 12〜18</div>
+        <div class="legend-item"><div class="legend-line" style="width:40px;background:#1a237e"></div>F ≥ 18（強）</div>
+        <hr class="divider" style="margin:12px 0">
+        <h4>矢印の太さ（出現年数）</h4>
+        <div class="legend-item"><div class="legend-line" style="width:40px;height:1px;background:#37474f"></div>3年</div>
+        <div class="legend-item"><div class="legend-line" style="width:40px;height:3px;background:#37474f"></div>6年</div>
+        <div class="legend-item"><div class="legend-line" style="width:40px;height:5px;background:#37474f"></div>12年</div>
+        <hr class="divider" style="margin:12px 0">
+        <h4>ホバー情報</h4>
+        <div class="edge-info-box" id="m-edge-info">
+          <div style="color:#90a4ae;font-size:11px">矢印にマウスを当てると詳細表示</div>
+        </div>
+      </div>
+    </div>
+
+    <hr class="divider">
+    <h3 style="font-size:14px;color:#455a64;font-weight:700;margin-bottom:12px">ラグ行列（先行セクター × 遅行セクター）— 数字の単位：ヶ月</h3>
+    <p style="font-size:12px;color:#78909c;margin-bottom:10px">出現3年以上の有意ペアを表示。色は先行期間の長さ（青=短い・赤=長い）。空欄は有意な先行関係なし。</p>
+    <div class="heatmap-wrap">
+      <table class="heatmap" id="m-heatmap"></table>
+    </div>
+
+    <hr class="divider">
+    <h3 style="font-size:14px;color:#455a64;font-weight:700;margin-bottom:12px">主要ペア一覧（月次、出現3年以上）</h3>
+    <table class="pairs">
+      <thead><tr>
+        <th>#</th><th>先行セクター（Cause）</th><th>遅行セクター（Effect）</th>
+        <th>出現年数</th><th>最頻ラグ</th><th>最大F値</th>
+      </tr></thead>
+      <tbody id="m-pairs-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ④ 主要な発見 -->
+<div class="section">
+  <div class="section-header">
+    <h2>④ 主要な発見と解釈</h2>
+    <div class="desc">分析から得られた知見とセクターローテーション戦略への示唆</div>
+  </div>
+  <div class="section-body">
+    <div class="findings-grid">
+      <div class="finding-card fc-green">
+        <h4>✅ Healthcare が最も安定した先行セクター</h4>
+        <ul>
+          <li><strong>Healthcare → Consumer Cyclical</strong>：月次12年有意（lag=1ヶ月）。景気回復期に医療株が先行し、翌月に消費関連株が追随するパターン</li>
+          <li><strong>Healthcare → Communication Services</strong>：月次10年有意（lag=1ヶ月）</li>
+          <li>週次でも Consumer Cyclical との双方向因果（互いに先行）が確認された</li>
+        </ul>
+      </div>
+      <div class="finding-card fc-blue">
+        <h4>📌 Consumer Defensive → Utilities：景気サイクルの典型</h4>
+        <ul>
+          <li>週次12年・月次9年の長期安定ペア</li>
+          <li>月次ラグ<strong>2ヶ月</strong>：ディフェンシブ株が強くなった2ヶ月後にユーティリティが追随</li>
+          <li>景気後退への警戒が高まると、まず生活必需品→2ヶ月遅れて電力・公共サービスへ資金移動という構造と整合</li>
+        </ul>
+      </div>
+      <div class="finding-card fc-orange">
+        <h4>⚡ Energy の先行性（lag=2ヶ月）</h4>
+        <ul>
+          <li><strong>Energy → Healthcare</strong>：月次8年有意（lag=2ヶ月）。エネルギー高騰が家計を圧迫→医療需要変化？</li>
+          <li><strong>Financial Services → Energy</strong>：月次8年有意（lag=2ヶ月）。金融セクターの先行後、エネルギーへ資金移動</li>
+          <li>Energyは週次・月次で複数の因果関係の「受け手」になっており、景気サイクルの遅行指標的な性質</li>
+        </ul>
+      </div>
+      <div class="finding-card fc-purple">
+        <h4>💡 週次 lag=1週 の意味</h4>
+        <ul>
+          <li>週次分析でも lag=1週（55%）が最多だが、日次の lag=1日（86%）と異なり<strong>1週間のリードタイムは実用的</strong></li>
+          <li>週次シグナル（Cause セクターの RS が上昇）を確認後、翌週に Effect セクターへポジション移動という運用が可能</li>
+          <li>月次 lag=2ヶ月のペアは個別株の短期保有より、セクター ETF の中期リバランス戦略に向いている</li>
+        </ul>
+      </div>
+    </div>
+
+    <div style="background:#e8eaf6;border-radius:8px;padding:18px;margin-top:20px;font-size:13px;line-height:1.7">
+      <strong style="color:#1a237e">📋 注意点：</strong>
+      Granger因果検定は統計的な「先行関係」を示すものであり、経済的な真の因果関係を保証するものではない。
+      また、過去に安定していたペアが将来も有効である保証はない（2025年に有意性が低下したペアも存在する）。
+      投資判断においては複数の指標と組み合わせて活用することを推奨する。
+    </div>
+  </div>
+</div>
+
+</div><!-- /container -->
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+// ===== DATA =====
+const DATA = {"w_links": [{"source": "Consumer Defensive", "target": "Utilities", "years": 12, "fstat": 4.9, "fmax": 11.26, "lag": 1}, {"source": "Consumer Cyclical", "target": "Healthcare", "years": 10, "fstat": 3.13, "fmax": 9.05, "lag": 1}, {"source": "Communication Services", "target": "Technology", "years": 10, "fstat": 3.96, "fmax": 9.81, "lag": 1}, {"source": "Healthcare", "target": "Consumer Cyclical", "years": 9, "fstat": 4.32, "fmax": 9.64, "lag": 1}, {"source": "Real Estate", "target": "Financial Services", "years": 9, "fstat": 3.35, "fmax": 10.64, "lag": 1}, {"source": "Utilities", "target": "Real Estate", "years": 9, "fstat": 5.79, "fmax": 14.08, "lag": 1}, {"source": "Utilities", "target": "Financial Services", "years": 8, "fstat": 5.38, "fmax": 14.29, "lag": 1}, {"source": "Healthcare", "target": "Financial Services", "years": 8, "fstat": 2.13, "fmax": 3.43, "lag": 4}, {"source": "Energy", "target": "Consumer Cyclical", "years": 8, "fstat": 2.94, "fmax": 6.32, "lag": 1}, {"source": "Basic Materials", "target": "Financial Services", "years": 8, "fstat": 4.38, "fmax": 14.58, "lag": 1}, {"source": "Technology", "target": "Real Estate", "years": 8, "fstat": 2.47, "fmax": 5.31, "lag": 1}, {"source": "Consumer Cyclical", "target": "Financial Services", "years": 7, "fstat": 3.06, "fmax": 10.23, "lag": 1}, {"source": "Energy", "target": "Utilities", "years": 7, "fstat": 2.96, "fmax": 8.95, "lag": 1}, {"source": "Utilities", "target": "Basic Materials", "years": 7, "fstat": 2.45, "fmax": 6.15, "lag": 1}, {"source": "Consumer Cyclical", "target": "Technology", "years": 7, "fstat": 2.67, "fmax": 5.12, "lag": 1}, {"source": "Utilities", "target": "Technology", "years": 7, "fstat": 2.61, "fmax": 5.95, "lag": 2}, {"source": "Real Estate", "target": "Industrials", "years": 6, "fstat": 2.55, "fmax": 6.14, "lag": 3}, {"source": "Real Estate", "target": "Basic Materials", "years": 6, "fstat": 1.72, "fmax": 2.6, "lag": 7}, {"source": "Technology", "target": "Consumer Cyclical", "years": 6, "fstat": 3.66, "fmax": 9.52, "lag": 1}, {"source": "Utilities", "target": "Consumer Cyclical", "years": 6, "fstat": 2.48, "fmax": 5.14, "lag": 5}, {"source": "Energy", "target": "Industrials", "years": 6, "fstat": 1.88, "fmax": 2.96, "lag": 6}, {"source": "Energy", "target": "Financial Services", "years": 6, "fstat": 2.77, "fmax": 9.71, "lag": 1}, {"source": "Utilities", "target": "Healthcare", "years": 6, "fstat": 3.05, "fmax": 8.95, "lag": 1}, {"source": "Basic Materials", "target": "Communication Services", "years": 6, "fstat": 1.74, "fmax": 4.18, "lag": 8}, {"source": "Communication Services", "target": "Basic Materials", "years": 6, "fstat": 2.84, "fmax": 5.41, "lag": 1}, {"source": "Industrials", "target": "Consumer Defensive", "years": 5, "fstat": 2.14, "fmax": 6.58, "lag": 1}, {"source": "Energy", "target": "Basic Materials", "years": 5, "fstat": 2.6, "fmax": 6.86, "lag": 1}, {"source": "Financial Services", "target": "Basic Materials", "years": 5, "fstat": 1.77, "fmax": 4.08, "lag": 1}, {"source": "Basic Materials", "target": "Utilities", "years": 5, "fstat": 2.2, "fmax": 4.24, "lag": 2}, {"source": "Consumer Defensive", "target": "Real Estate", "years": 5, "fstat": 2.88, "fmax": 7.11, "lag": 1}, {"source": "Consumer Defensive", "target": "Industrials", "years": 5, "fstat": 1.94, "fmax": 3.13, "lag": 2}, {"source": "Industrials", "target": "Consumer Cyclical", "years": 5, "fstat": 2.29, "fmax": 3.91, "lag": 6}, {"source": "Consumer Defensive", "target": "Energy", "years": 5, "fstat": 2.0, "fmax": 5.06, "lag": 1}, {"source": "Healthcare", "target": "Utilities", "years": 5, "fstat": 2.37, "fmax": 7.59, "lag": 1}, {"source": "Utilities", "target": "Consumer Defensive", "years": 5, "fstat": 1.97, "fmax": 4.25, "lag": 6}, {"source": "Financial Services", "target": "Utilities", "years": 5, "fstat": 2.06, "fmax": 5.32, "lag": 5}, {"source": "Healthcare", "target": "Communication Services", "years": 5, "fstat": 2.15, "fmax": 4.31, "lag": 3}, {"source": "Consumer Cyclical", "target": "Communication Services", "years": 5, "fstat": 3.23, "fmax": 8.67, "lag": 2}, {"source": "Consumer Cyclical", "target": "Real Estate", "years": 5, "fstat": 2.23, "fmax": 4.68, "lag": 2}, {"source": "Communication Services", "target": "Financial Services", "years": 5, "fstat": 3.1, "fmax": 7.61, "lag": 1}, {"source": "Industrials", "target": "Healthcare", "years": 5, "fstat": 1.72, "fmax": 3.17, "lag": 4}], "w_links_3yr": [{"source": "Consumer Defensive", "target": "Utilities", "years": 12, "fstat": 4.9, "fmax": 11.26, "lag": 1}, {"source": "Consumer Cyclical", "target": "Healthcare", "years": 10, "fstat": 3.13, "fmax": 9.05, "lag": 1}, {"source": "Communication Services", "target": "Technology", "years": 10, "fstat": 3.96, "fmax": 9.81, "lag": 1}, {"source": "Healthcare", "target": "Consumer Cyclical", "years": 9, "fstat": 4.32, "fmax": 9.64, "lag": 1}, {"source": "Real Estate", "target": "Financial Services", "years": 9, "fstat": 3.35, "fmax": 10.64, "lag": 1}, {"source": "Utilities", "target": "Real Estate", "years": 9, "fstat": 5.79, "fmax": 14.08, "lag": 1}, {"source": "Utilities", "target": "Financial Services", "years": 8, "fstat": 5.38, "fmax": 14.29, "lag": 1}, {"source": "Healthcare", "target": "Financial Services", "years": 8, "fstat": 2.13, "fmax": 3.43, "lag": 4}, {"source": "Energy", "target": "Consumer Cyclical", "years": 8, "fstat": 2.94, "fmax": 6.32, "lag": 1}, {"source": "Basic Materials", "target": "Financial Services", "years": 8, "fstat": 4.38, "fmax": 14.58, "lag": 1}, {"source": "Technology", "target": "Real Estate", "years": 8, "fstat": 2.47, "fmax": 5.31, "lag": 1}, {"source": "Consumer Cyclical", "target": "Financial Services", "years": 7, "fstat": 3.06, "fmax": 10.23, "lag": 1}, {"source": "Energy", "target": "Utilities", "years": 7, "fstat": 2.96, "fmax": 8.95, "lag": 1}, {"source": "Utilities", "target": "Basic Materials", "years": 7, "fstat": 2.45, "fmax": 6.15, "lag": 1}, {"source": "Consumer Cyclical", "target": "Technology", "years": 7, "fstat": 2.67, "fmax": 5.12, "lag": 1}, {"source": "Utilities", "target": "Technology", "years": 7, "fstat": 2.61, "fmax": 5.95, "lag": 2}, {"source": "Real Estate", "target": "Industrials", "years": 6, "fstat": 2.55, "fmax": 6.14, "lag": 3}, {"source": "Real Estate", "target": "Basic Materials", "years": 6, "fstat": 1.72, "fmax": 2.6, "lag": 7}, {"source": "Technology", "target": "Consumer Cyclical", "years": 6, "fstat": 3.66, "fmax": 9.52, "lag": 1}, {"source": "Utilities", "target": "Consumer Cyclical", "years": 6, "fstat": 2.48, "fmax": 5.14, "lag": 5}, {"source": "Energy", "target": "Industrials", "years": 6, "fstat": 1.88, "fmax": 2.96, "lag": 6}, {"source": "Energy", "target": "Financial Services", "years": 6, "fstat": 2.77, "fmax": 9.71, "lag": 1}, {"source": "Utilities", "target": "Healthcare", "years": 6, "fstat": 3.05, "fmax": 8.95, "lag": 1}, {"source": "Basic Materials", "target": "Communication Services", "years": 6, "fstat": 1.74, "fmax": 4.18, "lag": 8}, {"source": "Communication Services", "target": "Basic Materials", "years": 6, "fstat": 2.84, "fmax": 5.41, "lag": 1}, {"source": "Industrials", "target": "Consumer Defensive", "years": 5, "fstat": 2.14, "fmax": 6.58, "lag": 1}, {"source": "Energy", "target": "Basic Materials", "years": 5, "fstat": 2.6, "fmax": 6.86, "lag": 1}, {"source": "Financial Services", "target": "Basic Materials", "years": 5, "fstat": 1.77, "fmax": 4.08, "lag": 1}, {"source": "Basic Materials", "target": "Utilities", "years": 5, "fstat": 2.2, "fmax": 4.24, "lag": 2}, {"source": "Consumer Defensive", "target": "Real Estate", "years": 5, "fstat": 2.88, "fmax": 7.11, "lag": 1}, {"source": "Consumer Defensive", "target": "Industrials", "years": 5, "fstat": 1.94, "fmax": 3.13, "lag": 2}, {"source": "Industrials", "target": "Consumer Cyclical", "years": 5, "fstat": 2.29, "fmax": 3.91, "lag": 6}, {"source": "Consumer Defensive", "target": "Energy", "years": 5, "fstat": 2.0, "fmax": 5.06, "lag": 1}, {"source": "Healthcare", "target": "Utilities", "years": 5, "fstat": 2.37, "fmax": 7.59, "lag": 1}, {"source": "Utilities", "target": "Consumer Defensive", "years": 5, "fstat": 1.97, "fmax": 4.25, "lag": 6}, {"source": "Financial Services", "target": "Utilities", "years": 5, "fstat": 2.06, "fmax": 5.32, "lag": 5}, {"source": "Healthcare", "target": "Communication Services", "years": 5, "fstat": 2.15, "fmax": 4.31, "lag": 3}, {"source": "Consumer Cyclical", "target": "Communication Services", "years": 5, "fstat": 3.23, "fmax": 8.67, "lag": 2}, {"source": "Consumer Cyclical", "target": "Real Estate", "years": 5, "fstat": 2.23, "fmax": 4.68, "lag": 2}, {"source": "Communication Services", "target": "Financial Services", "years": 5, "fstat": 3.1, "fmax": 7.61, "lag": 1}, {"source": "Industrials", "target": "Healthcare", "years": 5, "fstat": 1.72, "fmax": 3.17, "lag": 4}, {"source": "Real Estate", "target": "Communication Services", "years": 4, "fstat": 2.73, "fmax": 10.88, "lag": 3}, {"source": "Consumer Cyclical", "target": "Energy", "years": 4, "fstat": 2.03, "fmax": 6.58, "lag": 2}, {"source": "Financial Services", "target": "Energy", "years": 4, "fstat": 1.97, "fmax": 3.53, "lag": 13}, {"source": "Communication Services", "target": "Industrials", "years": 4, "fstat": 2.19, "fmax": 5.91, "lag": 1}, {"source": "Energy", "target": "Real Estate", "years": 4, "fstat": 1.98, "fmax": 4.64, "lag": 1}, {"source": "Real Estate", "target": "Healthcare", "years": 4, "fstat": 1.67, "fmax": 3.75, "lag": 2}, {"source": "Energy", "target": "Healthcare", "years": 4, "fstat": 2.4, "fmax": 6.4, "lag": 3}, {"source": "Technology", "target": "Healthcare", "years": 4, "fstat": 2.28, "fmax": 5.85, "lag": 2}, {"source": "Basic Materials", "target": "Energy", "years": 4, "fstat": 2.37, "fmax": 5.43, "lag": 1}, {"source": "Basic Materials", "target": "Healthcare", "years": 4, "fstat": 1.84, "fmax": 3.15, "lag": 4}, {"source": "Basic Materials", "target": "Technology", "years": 4, "fstat": 2.35, "fmax": 5.33, "lag": 1}, {"source": "Technology", "target": "Consumer Defensive", "years": 4, "fstat": 1.93, "fmax": 4.38, "lag": 5}, {"source": "Real Estate", "target": "Technology", "years": 4, "fstat": 2.08, "fmax": 6.38, "lag": 1}, {"source": "Energy", "target": "Consumer Defensive", "years": 4, "fstat": 2.19, "fmax": 3.75, "lag": 2}, {"source": "Communication Services", "target": "Energy", "years": 4, "fstat": 2.98, "fmax": 9.24, "lag": 1}, {"source": "Healthcare", "target": "Industrials", "years": 4, "fstat": 1.73, "fmax": 3.77, "lag": 2}, {"source": "Industrials", "target": "Energy", "years": 3, "fstat": 2.01, "fmax": 4.45, "lag": 1}, {"source": "Technology", "target": "Communication Services", "years": 3, "fstat": 1.55, "fmax": 2.58, "lag": 6}, {"source": "Real Estate", "target": "Consumer Cyclical", "years": 3, "fstat": 1.6, "fmax": 4.13, "lag": 1}, {"source": "Industrials", "target": "Financial Services", "years": 3, "fstat": 1.64, "fmax": 5.58, "lag": 1}, {"source": "Industrials", "target": "Basic Materials", "years": 3, "fstat": 1.49, "fmax": 4.04, "lag": 1}, {"source": "Healthcare", "target": "Technology", "years": 3, "fstat": 2.25, "fmax": 6.85, "lag": 1}, {"source": "Basic Materials", "target": "Consumer Defensive", "years": 3, "fstat": 2.15, "fmax": 3.75, "lag": 7}, {"source": "Financial Services", "target": "Healthcare", "years": 3, "fstat": 1.99, "fmax": 4.13, "lag": 4}, {"source": "Healthcare", "target": "Energy", "years": 3, "fstat": 1.75, "fmax": 3.56, "lag": 8}, {"source": "Consumer Defensive", "target": "Basic Materials", "years": 3, "fstat": 1.57, "fmax": 4.64, "lag": 15}, {"source": "Energy", "target": "Technology", "years": 3, "fstat": 2.04, "fmax": 5.01, "lag": 1}, {"source": "Communication Services", "target": "Healthcare", "years": 3, "fstat": 1.83, "fmax": 6.31, "lag": 1}, {"source": "Financial Services", "target": "Industrials", "years": 3, "fstat": 1.44, "fmax": 2.57, "lag": 5}, {"source": "Consumer Cyclical", "target": "Basic Materials", "years": 3, "fstat": 2.54, "fmax": 5.9, "lag": 1}, {"source": "Consumer Defensive", "target": "Technology", "years": 3, "fstat": 2.08, "fmax": 4.26, "lag": 1}, {"source": "Financial Services", "target": "Communication Services", "years": 3, "fstat": 1.87, "fmax": 3.51, "lag": 15}], "m_links": [{"source": "Healthcare", "target": "Consumer Cyclical", "years": 12, "fstat": 8.42, "fmax": 11.44, "lag": 1}, {"source": "Healthcare", "target": "Communication Services", "years": 10, "fstat": 5.75, "fmax": 10.95, "lag": 1}, {"source": "Consumer Defensive", "target": "Utilities", "years": 9, "fstat": 4.19, "fmax": 7.65, "lag": 2}, {"source": "Financial Services", "target": "Energy", "years": 8, "fstat": 3.71, "fmax": 6.52, "lag": 2}, {"source": "Real Estate", "target": "Communication Services", "years": 8, "fstat": 4.7, "fmax": 10.47, "lag": 1}, {"source": "Energy", "target": "Healthcare", "years": 8, "fstat": 5.27, "fmax": 10.17, "lag": 2}, {"source": "Financial Services", "target": "Basic Materials", "years": 7, "fstat": 2.44, "fmax": 3.81, "lag": 5}, {"source": "Healthcare", "target": "Energy", "years": 7, "fstat": 3.42, "fmax": 4.79, "lag": 2}, {"source": "Communication Services", "target": "Energy", "years": 7, "fstat": 4.58, "fmax": 10.89, "lag": 1}, {"source": "Utilities", "target": "Basic Materials", "years": 7, "fstat": 4.09, "fmax": 6.61, "lag": 1}, {"source": "Utilities", "target": "Financial Services", "years": 7, "fstat": 4.43, "fmax": 8.21, "lag": 1}, {"source": "Technology", "target": "Communication Services", "years": 7, "fstat": 2.28, "fmax": 4.52, "lag": 5}, {"source": "Energy", "target": "Utilities", "years": 6, "fstat": 4.19, "fmax": 8.68, "lag": 1}, {"source": "Energy", "target": "Basic Materials", "years": 5, "fstat": 2.36, "fmax": 4.63, "lag": 5}, {"source": "Communication Services", "target": "Consumer Cyclical", "years": 5, "fstat": 2.34, "fmax": 4.11, "lag": 3}, {"source": "Communication Services", "target": "Industrials", "years": 5, "fstat": 2.05, "fmax": 5.07, "lag": 8}, {"source": "Consumer Defensive", "target": "Financial Services", "years": 5, "fstat": 3.08, "fmax": 4.17, "lag": 1}, {"source": "Consumer Cyclical", "target": "Communication Services", "years": 4, "fstat": 2.46, "fmax": 3.64, "lag": 3}, {"source": "Consumer Cyclical", "target": "Healthcare", "years": 4, "fstat": 3.79, "fmax": 10.67, "lag": 1}, {"source": "Industrials", "target": "Technology", "years": 4, "fstat": 1.91, "fmax": 3.35, "lag": 5}, {"source": "Energy", "target": "Communication Services", "years": 4, "fstat": 2.19, "fmax": 5.14, "lag": 1}, {"source": "Energy", "target": "Industrials", "years": 4, "fstat": 2.64, "fmax": 3.88, "lag": 3}, {"source": "Basic Materials", "target": "Consumer Defensive", "years": 4, "fstat": 2.79, "fmax": 6.3, "lag": 1}, {"source": "Healthcare", "target": "Basic Materials", "years": 3, "fstat": 2.65, "fmax": 5.03, "lag": 1}, {"source": "Consumer Defensive", "target": "Technology", "years": 3, "fstat": 1.88, "fmax": 7.35, "lag": 2}, {"source": "Energy", "target": "Consumer Cyclical", "years": 3, "fstat": 2.78, "fmax": 6.66, "lag": 1}, {"source": "Healthcare", "target": "Consumer Defensive", "years": 3, "fstat": 2.37, "fmax": 4.11, "lag": 1}, {"source": "Energy", "target": "Financial Services", "years": 3, "fstat": 1.96, "fmax": 3.73, "lag": 2}, {"source": "Real Estate", "target": "Technology", "years": 3, "fstat": 2.34, "fmax": 4.37, "lag": 1}, {"source": "Communication Services", "target": "Basic Materials", "years": 3, "fstat": 2.58, "fmax": 4.36, "lag": 1}, {"source": "Utilities", "target": "Real Estate", "years": 3, "fstat": 3.34, "fmax": 6.71, "lag": 1}, {"source": "Real Estate", "target": "Basic Materials", "years": 3, "fstat": 1.77, "fmax": 3.73, "lag": 2}, {"source": "Real Estate", "target": "Consumer Cyclical", "years": 3, "fstat": 2.41, "fmax": 3.19, "lag": 3}, {"source": "Real Estate", "target": "Financial Services", "years": 3, "fstat": 2.55, "fmax": 4.97, "lag": 1}, {"source": "Technology", "target": "Healthcare", "years": 3, "fstat": 2.73, "fmax": 6.64, "lag": 1}, {"source": "Technology", "target": "Basic Materials", "years": 3, "fstat": 2.99, "fmax": 7.32, "lag": 1}, {"source": "Communication Services", "target": "Consumer Defensive", "years": 3, "fstat": 2.74, "fmax": 6.54, "lag": 1}], "w_matrix": [{"cause": "Consumer Defensive", "effect": "Utilities", "lag": 1, "years": 12, "fmax": 11.256}, {"cause": "Consumer Cyclical", "effect": "Healthcare", "lag": 1, "years": 10, "fmax": 9.049}, {"cause": "Communication Services", "effect": "Technology", "lag": 1, "years": 10, "fmax": 9.814}, {"cause": "Healthcare", "effect": "Consumer Cyclical", "lag": 1, "years": 9, "fmax": 9.641}, {"cause": "Real Estate", "effect": "Financial Services", "lag": 1, "years": 9, "fmax": 10.636}, {"cause": "Utilities", "effect": "Real Estate", "lag": 1, "years": 9, "fmax": 14.084}, {"cause": "Utilities", "effect": "Financial Services", "lag": 1, "years": 8, "fmax": 14.293}, {"cause": "Healthcare", "effect": "Financial Services", "lag": 4, "years": 8, "fmax": 3.433}, {"cause": "Energy", "effect": "Consumer Cyclical", "lag": 1, "years": 8, "fmax": 6.321}, {"cause": "Basic Materials", "effect": "Financial Services", "lag": 1, "years": 8, "fmax": 14.581}, {"cause": "Technology", "effect": "Real Estate", "lag": 1, "years": 8, "fmax": 5.308}, {"cause": "Consumer Cyclical", "effect": "Financial Services", "lag": 1, "years": 7, "fmax": 10.232}, {"cause": "Energy", "effect": "Utilities", "lag": 1, "years": 7, "fmax": 8.949}, {"cause": "Utilities", "effect": "Basic Materials", "lag": 1, "years": 7, "fmax": 6.153}, {"cause": "Consumer Cyclical", "effect": "Technology", "lag": 1, "years": 7, "fmax": 5.119}, {"cause": "Utilities", "effect": "Technology", "lag": 2, "years": 7, "fmax": 5.949}, {"cause": "Real Estate", "effect": "Industrials", "lag": 3, "years": 6, "fmax": 6.141}, {"cause": "Real Estate", "effect": "Basic Materials", "lag": 7, "years": 6, "fmax": 2.595}, {"cause": "Technology", "effect": "Consumer Cyclical", "lag": 1, "years": 6, "fmax": 9.515}, {"cause": "Utilities", "effect": "Consumer Cyclical", "lag": 5, "years": 6, "fmax": 5.143}, {"cause": "Energy", "effect": "Industrials", "lag": 6, "years": 6, "fmax": 2.957}, {"cause": "Energy", "effect": "Financial Services", "lag": 1, "years": 6, "fmax": 9.71}, {"cause": "Utilities", "effect": "Healthcare", "lag": 1, "years": 6, "fmax": 8.953}, {"cause": "Basic Materials", "effect": "Communication Services", "lag": 8, "years": 6, "fmax": 4.178}, {"cause": "Communication Services", "effect": "Basic Materials", "lag": 1, "years": 6, "fmax": 5.408}, {"cause": "Industrials", "effect": "Consumer Defensive", "lag": 1, "years": 5, "fmax": 6.582}, {"cause": "Energy", "effect": "Basic Materials", "lag": 1, "years": 5, "fmax": 6.861}, {"cause": "Financial Services", "effect": "Basic Materials", "lag": 1, "years": 5, "fmax": 4.084}, {"cause": "Basic Materials", "effect": "Utilities", "lag": 2, "years": 5, "fmax": 4.237}, {"cause": "Consumer Defensive", "effect": "Real Estate", "lag": 1, "years": 5, "fmax": 7.108}, {"cause": "Consumer Defensive", "effect": "Industrials", "lag": 2, "years": 5, "fmax": 3.13}, {"cause": "Industrials", "effect": "Consumer Cyclical", "lag": 6, "years": 5, "fmax": 3.914}, {"cause": "Consumer Defensive", "effect": "Energy", "lag": 1, "years": 5, "fmax": 5.063}, {"cause": "Healthcare", "effect": "Utilities", "lag": 1, "years": 5, "fmax": 7.586}, {"cause": "Utilities", "effect": "Consumer Defensive", "lag": 6, "years": 5, "fmax": 4.247}, {"cause": "Financial Services", "effect": "Utilities", "lag": 5, "years": 5, "fmax": 5.317}, {"cause": "Healthcare", "effect": "Communication Services", "lag": 3, "years": 5, "fmax": 4.307}, {"cause": "Consumer Cyclical", "effect": "Communication Services", "lag": 2, "years": 5, "fmax": 8.667}, {"cause": "Consumer Cyclical", "effect": "Real Estate", "lag": 2, "years": 5, "fmax": 4.685}, {"cause": "Communication Services", "effect": "Financial Services", "lag": 1, "years": 5, "fmax": 7.607}, {"cause": "Industrials", "effect": "Healthcare", "lag": 4, "years": 5, "fmax": 3.166}, {"cause": "Real Estate", "effect": "Communication Services", "lag": 3, "years": 4, "fmax": 10.883}, {"cause": "Consumer Cyclical", "effect": "Energy", "lag": 2, "years": 4, "fmax": 6.579}, {"cause": "Financial Services", "effect": "Energy", "lag": 13, "years": 4, "fmax": 3.527}, {"cause": "Communication Services", "effect": "Industrials", "lag": 1, "years": 4, "fmax": 5.91}, {"cause": "Energy", "effect": "Real Estate", "lag": 1, "years": 4, "fmax": 4.637}, {"cause": "Real Estate", "effect": "Healthcare", "lag": 2, "years": 4, "fmax": 3.749}, {"cause": "Energy", "effect": "Healthcare", "lag": 3, "years": 4, "fmax": 6.398}, {"cause": "Technology", "effect": "Healthcare", "lag": 2, "years": 4, "fmax": 5.849}, {"cause": "Basic Materials", "effect": "Energy", "lag": 1, "years": 4, "fmax": 5.434}, {"cause": "Basic Materials", "effect": "Healthcare", "lag": 4, "years": 4, "fmax": 3.152}, {"cause": "Basic Materials", "effect": "Technology", "lag": 1, "years": 4, "fmax": 5.326}, {"cause": "Technology", "effect": "Consumer Defensive", "lag": 5, "years": 4, "fmax": 4.382}, {"cause": "Real Estate", "effect": "Technology", "lag": 1, "years": 4, "fmax": 6.377}, {"cause": "Energy", "effect": "Consumer Defensive", "lag": 2, "years": 4, "fmax": 3.748}, {"cause": "Communication Services", "effect": "Energy", "lag": 1, "years": 4, "fmax": 9.244}, {"cause": "Healthcare", "effect": "Industrials", "lag": 2, "years": 4, "fmax": 3.771}, {"cause": "Industrials", "effect": "Energy", "lag": 1, "years": 3, "fmax": 4.447}, {"cause": "Technology", "effect": "Communication Services", "lag": 6, "years": 3, "fmax": 2.577}, {"cause": "Real Estate", "effect": "Consumer Cyclical", "lag": 1, "years": 3, "fmax": 4.132}, {"cause": "Industrials", "effect": "Financial Services", "lag": 1, "years": 3, "fmax": 5.583}, {"cause": "Industrials", "effect": "Basic Materials", "lag": 1, "years": 3, "fmax": 4.043}, {"cause": "Healthcare", "effect": "Technology", "lag": 1, "years": 3, "fmax": 6.849}, {"cause": "Basic Materials", "effect": "Consumer Defensive", "lag": 7, "years": 3, "fmax": 3.751}, {"cause": "Financial Services", "effect": "Healthcare", "lag": 4, "years": 3, "fmax": 4.13}, {"cause": "Healthcare", "effect": "Energy", "lag": 8, "years": 3, "fmax": 3.564}, {"cause": "Consumer Defensive", "effect": "Basic Materials", "lag": 15, "years": 3, "fmax": 4.64}, {"cause": "Energy", "effect": "Technology", "lag": 1, "years": 3, "fmax": 5.01}, {"cause": "Communication Services", "effect": "Healthcare", "lag": 1, "years": 3, "fmax": 6.311}, {"cause": "Financial Services", "effect": "Industrials", "lag": 5, "years": 3, "fmax": 2.574}, {"cause": "Consumer Cyclical", "effect": "Basic Materials", "lag": 1, "years": 3, "fmax": 5.899}, {"cause": "Consumer Defensive", "effect": "Technology", "lag": 1, "years": 3, "fmax": 4.257}, {"cause": "Financial Services", "effect": "Communication Services", "lag": 15, "years": 3, "fmax": 3.513}], "m_matrix": [{"cause": "Healthcare", "effect": "Consumer Cyclical", "lag": 1, "years": 12, "fmax": 11.444}, {"cause": "Healthcare", "effect": "Communication Services", "lag": 1, "years": 10, "fmax": 10.948}, {"cause": "Consumer Defensive", "effect": "Utilities", "lag": 2, "years": 9, "fmax": 7.647}, {"cause": "Financial Services", "effect": "Energy", "lag": 2, "years": 8, "fmax": 6.519}, {"cause": "Real Estate", "effect": "Communication Services", "lag": 1, "years": 8, "fmax": 10.475}, {"cause": "Energy", "effect": "Healthcare", "lag": 2, "years": 8, "fmax": 10.174}, {"cause": "Financial Services", "effect": "Basic Materials", "lag": 5, "years": 7, "fmax": 3.807}, {"cause": "Healthcare", "effect": "Energy", "lag": 2, "years": 7, "fmax": 4.785}, {"cause": "Communication Services", "effect": "Energy", "lag": 1, "years": 7, "fmax": 10.887}, {"cause": "Utilities", "effect": "Basic Materials", "lag": 1, "years": 7, "fmax": 6.611}, {"cause": "Utilities", "effect": "Financial Services", "lag": 1, "years": 7, "fmax": 8.214}, {"cause": "Technology", "effect": "Communication Services", "lag": 5, "years": 7, "fmax": 4.524}, {"cause": "Energy", "effect": "Utilities", "lag": 1, "years": 6, "fmax": 8.68}, {"cause": "Energy", "effect": "Basic Materials", "lag": 5, "years": 5, "fmax": 4.634}, {"cause": "Communication Services", "effect": "Consumer Cyclical", "lag": 3, "years": 5, "fmax": 4.108}, {"cause": "Communication Services", "effect": "Industrials", "lag": 8, "years": 5, "fmax": 5.066}, {"cause": "Consumer Defensive", "effect": "Financial Services", "lag": 1, "years": 5, "fmax": 4.169}, {"cause": "Consumer Cyclical", "effect": "Communication Services", "lag": 3, "years": 4, "fmax": 3.638}, {"cause": "Consumer Cyclical", "effect": "Healthcare", "lag": 1, "years": 4, "fmax": 10.671}, {"cause": "Industrials", "effect": "Technology", "lag": 5, "years": 4, "fmax": 3.351}, {"cause": "Energy", "effect": "Communication Services", "lag": 1, "years": 4, "fmax": 5.138}, {"cause": "Energy", "effect": "Industrials", "lag": 3, "years": 4, "fmax": 3.88}, {"cause": "Basic Materials", "effect": "Consumer Defensive", "lag": 1, "years": 4, "fmax": 6.297}, {"cause": "Healthcare", "effect": "Basic Materials", "lag": 1, "years": 3, "fmax": 5.028}, {"cause": "Consumer Defensive", "effect": "Technology", "lag": 2, "years": 3, "fmax": 7.35}, {"cause": "Energy", "effect": "Consumer Cyclical", "lag": 1, "years": 3, "fmax": 6.658}, {"cause": "Healthcare", "effect": "Consumer Defensive", "lag": 1, "years": 3, "fmax": 4.111}, {"cause": "Energy", "effect": "Financial Services", "lag": 2, "years": 3, "fmax": 3.731}, {"cause": "Real Estate", "effect": "Technology", "lag": 1, "years": 3, "fmax": 4.367}, {"cause": "Communication Services", "effect": "Basic Materials", "lag": 1, "years": 3, "fmax": 4.363}, {"cause": "Utilities", "effect": "Real Estate", "lag": 1, "years": 3, "fmax": 6.707}, {"cause": "Real Estate", "effect": "Basic Materials", "lag": 2, "years": 3, "fmax": 3.733}, {"cause": "Real Estate", "effect": "Consumer Cyclical", "lag": 3, "years": 3, "fmax": 3.191}, {"cause": "Real Estate", "effect": "Financial Services", "lag": 1, "years": 3, "fmax": 4.974}, {"cause": "Technology", "effect": "Healthcare", "lag": 1, "years": 3, "fmax": 6.641}, {"cause": "Technology", "effect": "Basic Materials", "lag": 1, "years": 3, "fmax": 7.322}, {"cause": "Communication Services", "effect": "Consumer Defensive", "lag": 1, "years": 3, "fmax": 6.545}], "sectors": ["Basic Materials", "Communication Services", "Consumer Cyclical", "Consumer Defensive", "Energy", "Financial Services", "Healthcare", "Industrials", "Real Estate", "Technology", "Utilities"], "short": {"Basic Materials": "Basic Mat.", "Communication Services": "Comm.Svcs", "Consumer Cyclical": "Cons.Cyc.", "Consumer Defensive": "Cons.Def.", "Energy": "Energy", "Financial Services": "Fin.Svcs", "Healthcare": "Healthcare", "Industrials": "Industrials", "Real Estate": "Real Est.", "Technology": "Technology", "Utilities": "Utilities"}};
+
+const SECTORS = DATA.sectors;
+const SHORT = DATA.short;
+
+// ─── COLOR / WIDTH HELPERS ───────────────────────────────────────────────────
+function fColor(f) {
+  if (f < 5)  return "#90a4ae";
+  if (f < 8)  return "#f39c12";
+  if (f < 12) return "#e74c3c";
+  if (f < 18) return "#8e44ad";
+  return "#1a237e";
+}
+function fWidth(years, minYears) {
+  return 1 + (years - minYears) * 0.45;
+}
+function lagColor(lag, maxLag) {
+  // blue (short) → red (long)
+  const colors = ["#053061","#2166AC","#74ADD1","#ABD9E9","#FEE090","#FDAE61","#F46D43","#D73027","#A50026"];
+  const t = Math.min((lag - 1) / (maxLag - 1), 1);
+  const idx = Math.min(Math.floor(t * 8), 8);
+  return colors[idx];
+}
+
+// ─── NETWORK RENDERER ────────────────────────────────────────────────────────
+function drawNetwork(svgId, links, minYears, showLag, lagUnit, infoBoxId) {
+  const svg = d3.select("#" + svgId);
+  svg.selectAll("*").remove();
+
+  const W = 560, H = 520, cx = 270, cy = 255, R = 210, nodeR = 24;
+  svg.attr("width", W).attr("height", H);
+
+  const n = SECTORS.length;
+  const angleStep = (2 * Math.PI) / n;
+
+  // Node positions
+  const pos = {};
+  SECTORS.forEach((s, i) => {
+    const angle = -Math.PI / 2 + i * angleStep;
+    pos[s] = { x: cx + R * Math.cos(angle), y: cy + R * Math.sin(angle) };
+  });
+
+  const defs = svg.append("defs");
+  const colors = ["#90a4ae","#f39c12","#e74c3c","#8e44ad","#1a237e"];
+  colors.forEach((col, ci) => {
+    defs.append("marker")
+      .attr("id", svgId + "-arrow" + ci)
+      .attr("viewBox","0 -5 10 10").attr("refX",10).attr("refY",0)
+      .attr("markerWidth",5).attr("markerHeight",5).attr("orient","auto")
+      .append("path").attr("d","M0,-5L10,0L0,5").attr("fill",col);
+  });
+
+  const filtered = links.filter(l => l.years >= minYears);
+
+  function arrowIdx(f) {
+    if (f < 5) return 0;
+    if (f < 8) return 1;
+    if (f < 12) return 2;
+    if (f < 18) return 3;
+    return 4;
+  }
+
+  // Draw edges
+  filtered.forEach(l => {
+    const s = pos[l.source], t = pos[l.target];
+    if (!s || !t) return;
+    const dx = t.x - s.x, dy = t.y - s.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    const nx = -dy/dist, ny = dx/dist;
+    const bend = 40;
+    const mx = (s.x+t.x)/2 + nx*bend;
+    const my = (s.y+t.y)/2 + ny*bend;
+    const col = fColor(l.fmax);
+    const ai = arrowIdx(l.fmax);
+    const w = Math.max(1, fWidth(l.years, minYears));
+
+    // Adjust endpoint to node edge
+    const ex = t.x - (t.x-mx)/Math.sqrt((t.x-mx)**2+(t.y-my)**2) * (nodeR+2);
+    const ey = t.y - (t.y-my)/Math.sqrt((t.x-mx)**2+(t.y-my)**2) * (nodeR+2);
+
+    const g = svg.append("g").style("cursor","pointer");
+
+    g.append("path")
+      .attr("d", `M${s.x},${s.y} Q${mx},${my} ${ex},${ey}`)
+      .attr("fill","none").attr("stroke",col).attr("stroke-width",w)
+      .attr("opacity",0.75).attr("marker-end", `url(#${svgId}-arrow${ai})`);
+
+    // Lag label
+    if (showLag) {
+      const tx = (s.x + 2*mx + ex)/4;
+      const ty = (s.y + 2*my + ey)/4;
+      g.append("circle").attr("cx",tx).attr("cy",ty).attr("r",9)
+        .attr("fill","#fff").attr("stroke",col).attr("stroke-width",1.5).attr("opacity",0.9);
+      g.append("text").attr("x",tx).attr("y",ty+4).attr("text-anchor","middle")
+        .attr("font-size",9).attr("font-weight","700").attr("fill",col).text(l.lag);
+    }
+
+    // Hover
+    g.on("mouseover", function(event) {
+      d3.select(this).select("path").attr("opacity",1).attr("stroke-width",w+1.5);
+      document.getElementById(infoBoxId).innerHTML =
+        `<div class="edge-info-title">${l.source} → ${l.target}</div>` +
+        `ラグ: <strong>${l.lag}${lagUnit}</strong> 　出現年数: <strong>${l.years}年</strong><br>` +
+        `平均F値: ${l.fstat}　最大F値: <strong>${l.fmax}</strong>`;
+      const tt = document.getElementById("tooltip");
+      tt.innerHTML = `${l.source}<br>→ ${l.target}<br>ラグ ${l.lag}${lagUnit} / ${l.years}年有意`;
+      tt.style.opacity = 1;
+      tt.style.left = (event.clientX + 12) + "px";
+      tt.style.top  = (event.clientY - 10) + "px";
+    }).on("mousemove", function(event) {
+      const tt = document.getElementById("tooltip");
+      tt.style.left = (event.clientX + 12) + "px";
+      tt.style.top  = (event.clientY - 10) + "px";
+    }).on("mouseout", function() {
+      d3.select(this).select("path").attr("opacity",0.75).attr("stroke-width",w);
+      document.getElementById("tooltip").style.opacity = 0;
+    });
+  });
+
+  // Draw nodes
+  SECTORS.forEach(s => {
+    const p = pos[s];
+    svg.append("circle").attr("cx",p.x).attr("cy",p.y).attr("r",nodeR)
+      .attr("fill","#fff").attr("stroke","#37474f").attr("stroke-width",2);
+    const words = SHORT[s].split(" ");
+    words.forEach((w, wi) => {
+      svg.append("text").attr("x",p.x).attr("y",p.y + (wi - (words.length-1)/2)*11 + 1)
+        .attr("text-anchor","middle").attr("dominant-baseline","middle")
+        .attr("font-size",9).attr("font-weight","700").attr("fill","#263238").text(w);
+    });
+  });
+}
+
+// ─── HEATMAP RENDERER ────────────────────────────────────────────────────────
+function drawHeatmap(tableId, matrixData, lagUnit, maxLag) {
+  const table = document.getElementById(tableId);
+  const map = {};
+  matrixData.forEach(d => { map[d.cause + "||" + d.effect] = d; });
+
+  let html = "<thead><tr><th class=\'row-label\'>先行 ↓ / 遅行 →</th>";
+  SECTORS.forEach(s => { html += `<th class=\'col-label\'>${SHORT[s]}</th>`; });
+  html += "</tr></thead><tbody>";
+
+  SECTORS.forEach(cause => {
+    html += `<tr><td class=\'row-label\'>${SHORT[cause]}</td>`;
+    SECTORS.forEach(effect => {
+      if (cause === effect) {
+        html += `<td class=\'empty\'>—</td>`;
+      } else {
+        const d = map[cause + "||" + effect];
+        if (d) {
+          const col = lagColor(d.lag, maxLag);
+          html += `<td style=\'background:${col};color:#fff\' title=\'${cause}→${effect}: ${d.lag}${lagUnit}先行, ${d.years}年有意\'>${d.lag}</td>`;
+        } else {
+          html += `<td class=\'empty\'></td>`;
+        }
+      }
+    });
+    html += "</tr>";
+  });
+  html += "</tbody>";
+  table.innerHTML = html;
+}
+
+// ─── PAIRS TABLE RENDERER ────────────────────────────────────────────────────
+function drawPairsTable(tbodyId, links, minYears, lagUnit) {
+  const tbody = document.getElementById(tbodyId);
+  const filtered = links.filter(l => l.years >= minYears)
+    .sort((a,b) => b.years - a.years || b.fmax - a.fmax);
+  let html = "";
+  filtered.forEach((l, i) => {
+    const col = fColor(l.fmax);
+    const fClass = l.fmax >= 10 ? "f-high" : l.fmax >= 6 ? "f-med" : "";
+    html += `<tr>
+      <td style="color:#90a4ae">${i+1}</td>
+      <td><strong>${l.source}</strong></td>
+      <td><strong>${l.target}</strong></td>
+      <td>${l.years}年</td>
+      <td><span class="lag-badge" style="background:${lagColor(l.lag, lagUnit==="週"?16:12)}">${l.lag}${lagUnit}</span></td>
+      <td class="${fClass}">${l.fmax}</td>
+    </tr>`;
+  });
+  tbody.innerHTML = html;
+}
+
+// ─── INIT ────────────────────────────────────────────────────────────────────
+let wMinYears = 5, wShowLag = true;
+let mMinYears = 3, mShowLag = true;
+
+function renderWeekly() {
+  drawNetwork("w-network", DATA.w_links_3yr, wMinYears, wShowLag, "週", "w-edge-info");
+  drawPairsTable("w-pairs-tbody", DATA.w_links, wMinYears, "週");
+}
+function renderMonthly() {
+  drawNetwork("m-network", DATA.m_links, mMinYears, mShowLag, "ヶ月", "m-edge-info");
+  drawPairsTable("m-pairs-tbody", DATA.m_links, mMinYears, "ヶ月");
+}
+
+// Heatmaps (static)
+drawHeatmap("w-heatmap", DATA.w_matrix, "週", 16);
+drawHeatmap("m-heatmap", DATA.m_matrix, "ヶ月", 12);
+
+// Controls
+document.getElementById("w-min-years").addEventListener("input", function() {
+  wMinYears = +this.value;
+  document.getElementById("w-min-val").textContent = wMinYears;
+  renderWeekly();
+});
+document.getElementById("w-show-lag").addEventListener("change", function() {
+  wShowLag = this.checked; renderWeekly();
+});
+document.getElementById("m-min-years").addEventListener("input", function() {
+  mMinYears = +this.value;
+  document.getElementById("m-min-val").textContent = mMinYears;
+  renderMonthly();
+});
+document.getElementById("m-show-lag").addEventListener("change", function() {
+  mShowLag = this.checked; renderMonthly();
+});
+
+renderWeekly();
+renderMonthly();
+</script>
+</body>
+</html>
